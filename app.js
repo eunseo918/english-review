@@ -5,8 +5,8 @@ window.startApp = (D, audioSrc) => {
   const NEW_PER_DAY = 10;
   const GRADUATE_STREAK = 3;
   const KEY = 'rcReview.v1';
-  const QTYPES = ['blank', 'order', 'listen'];
-  const QNAME = { blank: '빈칸 채우기', order: '단어 순서', listen: '발음 듣고 받아쓰기' };
+  const QTYPES = ['blank', 'order', 'listen', 'write'];
+  const QNAME = { blank: '빈칸 채우기', order: '단어 순서', listen: '발음 듣고 받아쓰기', write: '한국어 보고 영어로 쓰기' };
   const $app = document.getElementById('app');
   const $progress = document.getElementById('progress');
 
@@ -24,7 +24,15 @@ window.startApp = (D, audioSrc) => {
 
   function getSession() {
     const d = today();
-    if (S.sessions[d]) return S.sessions[d];
+    if (S.sessions[d]) {
+      // 퀴즈 종류가 추가되기 전에 만든 오늘 세션이면, 빠진 라운드를 끝에 붙여요
+      const sess = S.sessions[d];
+      if (sess.phase !== 'done') {
+        for (const q of QTYPES) if (!sess.queue.some(x => x[1] === q)) sess.queue.push(...shuffle(sess.ids.slice()).map(id => [id, q]));
+        save();
+      }
+      return sess;
+    }
     // 복습: 아직 졸업 못 한 틀린 문장 전부
     const reviewIds = Object.entries(S.items).filter(([, r]) => r.pending && !r.grad && r.last !== d).map(([id]) => id);
     // 새 문장: 한 번도 안 본 문장 중 랜덤 10개
@@ -165,7 +173,7 @@ window.startApp = (D, audioSrc) => {
       <div class="card">
         <div class="muted">${today()}</div>
         <div style="font-size:20px;font-weight:800;margin:6px 0 2px">오늘은 ${sess.ids.length}문장</div>
-        <div class="muted">새 문장 ${sess.ids.length - sess.reviewIds.length}개 + 복습 ${sess.reviewIds.length}개 · 문장마다 퀴즈 3개 (총 ${totalQ}문제)</div>
+        <div class="muted">새 문장 ${sess.ids.length - sess.reviewIds.length}개 + 복습 ${sess.reviewIds.length}개 · 문장마다 퀴즈 ${QTYPES.length}개 (총 ${totalQ}문제)</div>
       </div>
       <div class="card stats">
         <div><b>${seen}</b><span>공부한 문장<br>/ ${D.items.length}</span></div>
@@ -175,8 +183,8 @@ window.startApp = (D, audioSrc) => {
       ${sess.phase === 'done' ? resultSummary(sess) : ''}
       <div class="card">
         <h2 style="margin-top:0">학습 규칙</h2>
-        <div class="muted">① 문장 카드로 뜻·발음·비슷한 표현 공부 → ② 빈칸 / 단어순서 / 발음 듣기 퀴즈<br>
-        퀴즈 3개를 모두 맞혀야 그 문장은 '정답'이에요. 틀린 문장은 다음 날부터 매일 다시 나오고, <b>3일 연속</b> 맞히면 더 이상 안 나와요.</div>
+        <div class="muted">① 문장 카드로 뜻·발음·비슷한 표현 공부 → ② 빈칸 / 단어순서 / 발음 듣기 / 영어로 쓰기 퀴즈<br>
+        퀴즈 4개를 모두 맞혀야 그 문장은 '정답'이에요. 틀린 문장은 다음 날부터 매일 다시 나오고, <b>3일 연속</b> 맞히면 더 이상 안 나와요.</div>
       </div>
       <div class="card">
         <h2 style="margin-top:0">진도 백업</h2>
@@ -335,6 +343,28 @@ window.startApp = (D, audioSrc) => {
         draw();
         feedback(ok, ok ? '' : `<div>내 답: ${diffHtml(wordDiff(mine, it.words.join(' ')).ops)}</div>`);
       };
+      bottom([{ label: '확인', onClick: check }]);
+    }
+
+    if (q === 'write') {
+      const hint = it.words.map(w => w[0] + w.slice(1).replace(/[A-Za-z]/g, '_')).join(' ');
+      $app.innerHTML = `<div class="card" id="qcard">${head}
+        <div class="muted" style="margin:10px 0 4px">이 뜻을 영어 문장으로 써 보세요.</div>
+        <div class="en" style="font-size:20px">${esc(it.ko)}</div>
+        <input class="answer" id="ans" placeholder="영어로 입력" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="margin-top:10px">
+        <div class="row" style="margin-top:8px"><button class="ghost" id="hint">💡 힌트</button><span class="muted" id="hintTxt"></span></div>
+      </div>`;
+      const $in = document.getElementById('ans');
+      $in.focus();
+      document.getElementById('hint').onclick = () => { document.getElementById('hintTxt').textContent = `${hint}  (${it.words.length}단어)`; };
+      const check = () => {
+        if (answered || !$in.value.trim()) return;
+        const d = wordDiff(norm($in.value), norm(it.en));
+        const ok = d.dist === 0 || (d.len >= 6 && d.dist <= 1);
+        $in.disabled = true;
+        feedback(ok, d.dist === 0 ? '' : `<div>${ok ? '거의 완벽해요 (한 단어 차이는 정답 처리)<br>' : ''}내 답 비교: ${diffHtml(d.ops)}</div>`);
+      };
+      $in.onkeydown = e => { if (e.key === 'Enter') check(); };
       bottom([{ label: '확인', onClick: check }]);
     }
 
