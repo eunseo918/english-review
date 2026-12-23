@@ -4,6 +4,7 @@ window.startApp = (D, audioSrc) => {
   const BY_ID = Object.fromEntries(D.items.map(it => [it.id, it]));
   const NEW_PER_DAY = 10;
   const GRADUATE_STREAK = 3;
+  const PASS_COUNT = 3; // 퀴즈 4개 중 3개 이상 맞히면 그 문장은 패스
   const KEY = 'rcReview.v1';
   const QTYPES = ['blank', 'order', 'listen', 'write'];
   const QNAME = { blank: '빈칸 채우기', order: '단어 순서', listen: '발음 듣고 받아쓰기', write: '한국어 보고 영어로 쓰기' };
@@ -53,7 +54,7 @@ window.startApp = (D, audioSrc) => {
     const r = sess.res[id];
     if (!r || QTYPES.some(q => r[q] === undefined)) return;
     if (r.applied) return;
-    const ok = QTYPES.every(q => r[q]);
+    const ok = QTYPES.filter(q => r[q]).length >= Math.min(PASS_COUNT, QTYPES.length);
     const it = rec(id);
     const wasReview = sess.reviewIds.includes(id);
     it.seen = true; it.last = today();
@@ -184,7 +185,7 @@ window.startApp = (D, audioSrc) => {
       <div class="card">
         <h2 style="margin-top:0">학습 규칙</h2>
         <div class="muted">① 문장 카드로 뜻·발음·비슷한 표현 공부 → ② 빈칸 / 단어순서 / 발음 듣기 / 영어로 쓰기 퀴즈<br>
-        퀴즈 4개를 모두 맞혀야 그 문장은 '정답'이에요. 틀린 문장은 다음 날부터 매일 다시 나오고, <b>3일 연속</b> 맞히면 더 이상 안 나와요.</div>
+        퀴즈 4개 중 <b>3개 이상</b> 맞히면 그 문장은 '패스'예요. 틀린 문장은 다음 날부터 매일 다시 나오고, <b>3일 연속</b> 맞히면 더 이상 안 나와요.</div>
       </div>
       <div class="card">
         <h2 style="margin-top:0">진도 백업</h2>
